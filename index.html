@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ball in Polygon</title>
+<style>
+  canvas { background: #f0f0f0; display: block; margin: 0 auto; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas" width="600" height="600"></canvas>
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+let sides = 3;
+let baseRadius = 220; // polygon size fixed
+let radius = baseRadius;
+let angleOffset = -Math.PI / 2;
+let ball = { x: canvas.width/2, y: canvas.height/2, dx: 2, dy: 2, r: 8 };
+
+function getPolygonVertices(cx, cy, radius, sides, angleOffset) {
+  let vertices = [];
+  for (let i = 0; i < sides; i++) {
+    let angle = angleOffset + (2 * Math.PI * i / sides);
+    let x = cx + radius * Math.cos(angle);
+    let y = cy + radius * Math.sin(angle);
+    vertices.push({x, y});
+  }
+  return vertices;
+}
+
+function drawPolygon(vertices) {
+  ctx.beginPath();
+  ctx.moveTo(vertices[0].x, vertices[0].y);
+  for (let i = 1; i < vertices.length; i++) {
+    ctx.lineTo(vertices[i].x, vertices[i].y);
+  }
+  ctx.closePath();
+  ctx.stroke();
+
+  // draw dots at vertices
+  ctx.fillStyle = "red";
+  vertices.forEach(v => {
+    ctx.beginPath();
+    ctx.arc(v.x, v.y, 3, 0, Math.PI*2);
+    ctx.fill();
+  });
+}
+
+function reflectBall(edge) {
+  let dx = edge.x2 - edge.x1;
+  let dy = edge.y2 - edge.y1;
+  let length = Math.hypot(dx, dy);
+  dx /= length; dy /= length;
+  let nx = -dy;
+  let ny = dx;
+  let dot = ball.dx * nx + ball.dy * ny;
+  ball.dx -= 2 * dot * nx;
+  ball.dy -= 2 * dot * ny;
+  let speedUp = 1.02; // smaller speedup to prevent runaway
+  ball.dx *= speedUp;
+  ball.dy *= speedUp;
+  sides++;
+  radius = baseRadius; // radius fixed
+}
+
+function checkCollision(vertices) {
+  for (let i = 0; i < vertices.length; i++) {
+    let v1 = vertices[i];
+    let v2 = vertices[(i+1)%vertices.length];
+    let edge = {x1:v1.x, y1:v1.y, x2:v2.x, y2:v2.y};
+
+    // projection method to check distance
+    let dx = edge.x2 - edge.x1;
+    let dy = edge.y2 - edge.y1;
+    let length2 = dx*dx + dy*dy;
+    let t = ((ball.x - edge.x1)*dx + (ball.y - edge.y1)*dy) / length2;
+    t = Math.max(0, Math.min(1, t));
+    let projX = edge.x1 + t*dx;
+    let projY = edge.y1 + t*dy;
+    let dist = Math.hypot(ball.x - projX, ball.y - projY);
+
+    // Check for collision with edge
+    if (dist < ball.r) {
+      reflectBall(edge);
+      // push ball slightly inside to prevent sticking
+      ball.x += ball.dx;
+      ball.y += ball.dy;
+      break;
+    }
+  }
+
+  // Check for collision with vertices (corners)
+  for (let v of vertices) {
+    let distCorner = Math.hypot(ball.x - v.x, ball.y - v.y);
+    if (distCorner < ball.r + 3) { // bounce like edges
+      let edge = {x1: v.x, y1: v.y, x2: v.x + 1, y2: v.y};
+      reflectBall(edge);
+      ball.x += ball.dx;
+      ball.y += ball.dy;
+      break;
+    }
+  }
+}
+
+function draw() {
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  let vertices = getPolygonVertices(canvas.width/2, canvas.height/2, radius, sides, angleOffset);
+  drawPolygon(vertices);
+
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2);
+  ctx.fillStyle = "blue";
+  ctx.fill();
+
+  ball.x += ball.dx;
+  ball.y += ball.dy;
+
+  checkCollision(vertices);
+
+  // keep ball inside polygon: if somehow outside, push it back instead of resetting
+  if (!pointInPolygon(ball.x, ball.y, vertices)) {
+    ball.x = canvas.width/2;
+    ball.y = canvas.height/2;
+    ball.dx = 2;
+    ball.dy = 2;
+  }
+
+  // Draw shape name at the bottom
+  ctx.fillStyle = "black";
+  ctx.font = "20px Arial";
+  ctx.textAlign = "center";
+  const names = {
+    3:"Triangle", 4:"Square", 5:"Pentagon", 6:"Hexagon", 7:"Heptagon", 8:"Octagon",
+    9:"Nonagon", 10:"Decagon", 11:"Hendecagon", 12:"Dodecagon", 13:"Tridecagon",
+    14:"Tetradecagon", 15:"Pentadecagon", 16:"Hexadecagon", 17:"Heptadecagon",
+    18:"Octadecagon", 19:"Enneadecagon", 20:"Icosagon"
+  };
+  let shapeName = names[sides] || (sides + "-gon");
+  ctx.fillText(shapeName, canvas.width/2, canvas.height - 20);
+
+  requestAnimationFrame(draw);
+}
+
+function pointInPolygon(x, y, vertices) {
+  let inside = false;
+  for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
+    let xi = vertices[i].x, yi = vertices[i].y;
+    let xj = vertices[j].x, yj = vertices[j].y;
+    let intersect = ((yi > y) !== (yj > y)) &&
+                    (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+draw();
+</script>
+</body>
+</html>
